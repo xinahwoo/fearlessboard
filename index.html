@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FearlessBoard — LoL Draft Organizer for Cloud9</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1220;color:#e8eef7;margin:0;padding:20px}
+h1{margin:0}.sub{color:#9fb3c8} .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.card{background:#131e33;border:1px solid #24365a;border-radius:12px;padding:14px;margin-top:14px}
+button{background:#1d2f52;color:#fff;border:1px solid #35507f;border-radius:8px;padding:7px 10px;margin:3px;cursor:pointer}
+button:hover{background:#27406e} button:disabled{opacity:.35;cursor:default}
+.blue{color:#6db3ff}.red{color:#ff8a8a}.big{font-size:28px;font-weight:700}
+select,input{background:#0b1220;color:#fff;border:1px solid #35507f;border-radius:8px;padding:7px}
+li{margin:4px 0}.note{color:#9fb3c8;font-size:13px}
+</style></head><body>
+<h1>FearlessBoard</h1>
+<p class="sub">League of Legends Fearless Draft organizer + opponent tendency scouting for Cloud9 coaches.
+Sample history is synthetic demo data; import GRID/scrim records in the same shape to use real data.</p>
+
+<div class="card">
+ <strong id="status"></strong>
+ <div>Win probability (transparent heuristic): <span class="blue big" id="wpB"></span> vs <span class="red big" id="wpR"></span></div>
+ <div class="note" id="scoreReasons"></div>
+ <button id="finish">Finish game → lock picks (Fearless)</button>
+ <button id="reset">Reset series</button>
+</div>
+
+<div class="grid">
+ <div class="card"><h3 class="blue">Cloud9 (Blue)</h3><div id="blue"></div></div>
+ <div class="card"><h3 class="red">Opponent (Red)</h3><div id="red"></div></div>
+ <div class="card"><h3>Fearless-locked from earlier games</h3><div id="locked"></div>
+ <h3>Pool by game</h3><ul id="pool"></ul></div>
+</div>
+
+<div class="card"><h3>Champion pool — click to apply current ban/pick</h3>
+ <label>Role filter <select id="role"><option>All</option><option>Top</option><option>Jungle</option><option>Mid</option><option>ADC</option><option>Support</option></select></label>
+ <div id="champs"></div>
+</div>
+
+<div class="grid">
+ <div class="card"><h3>Opponent tendencies (sample data)</h3><ul id="tend"></ul></div>
+ <div class="card"><h3>Recommended bans — with evidence</h3><ol id="recs"></ol></div>
+ <div class="card"><h3>Coach insight</h3><p id="insight"></p></div>
+</div>
+
+<script type="module">
+import { CHAMPIONS, DRAFT_ORDER, createSeries, applyAction, finishGame, legalChampions,
+  tendencies, recommendBans, winProbability, draftScore, poolByGame } from "./src/draft.js";
+import { SAMPLE_HISTORY } from "./src/sample-data.js";
+let state = createSeries();
+const $ = id => document.getElementById(id);
+function list(el, bans, picks){ el.innerHTML =
+  `<p>Bans: ${bans.join(", ")||"—"}</p><p>Picks: ${picks.join(", ")||"—"}</p>`; }
+function render(){
+  const turn = DRAFT_ORDER[state.current.step];
+  $("status").textContent = turn
+    ? `Game ${state.game} · Step ${turn.step}/20 · ${turn.side.toUpperCase()} ${turn.type.toUpperCase()}`
+    : `Game ${state.game} draft complete — finish the game to Fearless-lock all 10 picks.`;
+  const wp = winProbability(state);
+  $("wpB").textContent = wp.blue + "%"; $("wpR").textContent = wp.red + "%";
+  $("scoreReasons").textContent =
+    "Blue: " + draftScore(state.current.picks.blue).reasons.join("; ") +
+    " | Red: " + draftScore(state.current.picks.red).reasons.join("; ");
+  list($("blue"), state.current.bans.blue, state.current.picks.blue);
+  list($("red"), state.current.bans.red, state.current.picks.red);
+  $("locked").textContent = state.fearlessUsed.join(", ") || "None yet";
+  $("pool").innerHTML = poolByGame(state).map(p =>
+    `<li>Game ${p.game}: ${p.lockedBefore} locked before, pool of ${p.poolLeft}</li>`).join("");
+  const role = $("role").value;
+  $("champs").innerHTML = "";
+  for (const c of legalChampions(state).filter(c => role==="All" || c.role===role)) {
+    const b = document.createElement("button");
+    b.textContent = `${c.name} (${c.role})`; b.disabled = !turn;
+    b.onclick = () => { state = applyAction(state, c.name); render(); };
+    $("champs").appendChild(b);
+  }
+  $("tend").innerHTML = tendencies(SAMPLE_HISTORY, "Opponent").slice(0,6).map(t =>
+    `<li>${t.champion}: ${t.picks} picks, ${t.bans} bans, ${t.pickWinRate ?? "—"}% pick win rate (${t.share}% of actions)</li>`).join("");
+  const recs = recommendBans(state, SAMPLE_HISTORY, "Opponent");
+  $("recs").innerHTML = recs.map(r => `<li><strong>${r.champion}</strong> — ${r.evidence}</li>`).join("") || "<li>No legal recommendations left.</li>";
+  $("insight").textContent = recs.length
+    ? `Ban ${recs[0].champion} early: ${recs[0].evidence}. In Fearless, forcing the opponent off comfort picks in Game 1 also shrinks their Game 3–5 pool, where ${poolByGame(state)[4].lockedBefore} champions will already be locked.`
+    : "All tracked comfort picks are already banned, picked, or Fearless-locked.";
+  $("finish").disabled = !!turn;
+}
+$("role").onchange = render;
+$("finish").onclick = () => { state = finishGame(state); render(); };
+$("reset").onclick = () => { state = createSeries(); render(); };
+render();
+</script></body></html>
