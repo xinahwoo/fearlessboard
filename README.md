@@ -78,7 +78,7 @@ JetBrains tooling was genuinely used for the final pass:
   hackathon All Products Pack / AI Ultimate codes were issued to the
   entrant by email for redemption on the JetBrains account.
 - Junie / Air were **not** used; we do not claim AI-workflow usage that did
-  not happen, so the optional AI-workflow bonus story is skipped.
+  not happen, see `AI_SHOWCASE.md` for the honest AI-workflow story (Junie/Air not used).
 
 The zero-dependency structure means the IDE run/debug and test gutter
 actions work out of the box in WebStorm or IntelliJ IDEA.
